@@ -40,4 +40,10 @@ python3 -B tests/browser.py .tools/demo
 
 브라우저 검사에는 Python Playwright와 Chromium이 필요합니다. 예제 HTML을 로컬에서 열어 화면 폭, 링크, 필터, 키보드 조작, 코드 복사·실패 안내, 목차의 마지막 항목 강조, 도식 로딩 중 테마 전환, 확대·이동과 초점 유지, 저장소 차단, 분할 글꼴, 격자 배치와 시리즈 이동을 검사하며 외부 요청이 발생하면 실패합니다.
 
-기본 빌드 결과는 `public/`에 생성합니다. 시안 결과물은 배포에 사용하지 않습니다. 저장소 공개, 게시 승인, 검색·댓글·통계와 배포 연동은 별도 작업입니다.
+## GitHub Pages 배포
+
+[Hugo Pages 워크플로](.github/workflows/pages.yml)는 `main` 대상 PR에서 공개용 빌드와 예제 브라우저 검사를 실행합니다. PR의 파일과 예제는 공개 저장소에서 누구나 볼 수 있으므로 공개를 승인한 자료만 푸시하세요.
+
+`main`에 병합하거나 직접 푸시하면 같은 검사를 다시 실행합니다. 모두 통과하면 `public/`만 [Brain Gains](https://maeng0830.github.io/)에 배포합니다. `.tools/demo/`는 브라우저 검사에만 사용합니다. 검사에 실패하면 기존 배포가 유지됩니다.
+
+저장소 설정의 **Pages → Build and deployment → Source**는 **GitHub Actions**로 두고, **Environments → github-pages**에서는 `main` 브랜치만 허용합니다.
