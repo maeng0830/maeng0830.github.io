@@ -1,0 +1,21 @@
+{{ $type := .Params.category }}
+{{ if not (and (eq (len (.GetTerms "category")) 1) (site.GetPage (printf "/category/%s" $type)).File) }}{{ errorf "글 유형을 확인하세요: %s" .RelPermalink }}{{ end }}
+<div class="meta">
+  <span class="type {{ $type }}">{{ (index (.GetTerms "category") 0).Title }}</span>
+  <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006.01.02" }}</time>
+  {{ $series := .GetTerms "series" }}
+  {{ if or (gt (len $series) 1) (and (not $series) (isset .Params "series_order")) }}
+    {{ errorf "시리즈 설정을 확인하세요: %s" .RelPermalink }}
+  {{ end }}
+  {{ range $series }}
+    {{ $term := . }}
+    {{ range $i, $article := partialCached "parts.html" . .RelPermalink }}
+      {{ if eq $article $ }}
+        <a class="series-link" href="{{ $term.RelPermalink }}">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3.5Q6 2 10 5q4-3 8-1.5v12Q14 14 10 17q-4-3-8-1.5ZM10 5v12"/></svg>
+          {{ $term.Title }} · {{ add $i 1 }}편
+        </a>
+      {{ end }}
+    {{ end }}
+  {{ end }}
+</div>

@@ -1,0 +1,4 @@
+<link rel="stylesheet" href="{{ "fonts/pretendardvariable-dynamic-subset.css" | relURL }}">
+{{ with resources.Get "js/notes.js" | minify | fingerprint }}
+  <script src="{{ .RelPermalink }}" defer></script>
+{{ end }}

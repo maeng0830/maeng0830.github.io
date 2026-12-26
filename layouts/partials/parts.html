@@ -1,0 +1,11 @@
+{{/* 시리즈 안에서만 정렬 값의 유효성과 중복을 검사합니다. */}}
+{{ $ordered := sort .Pages "Params.series_order" "asc" }}
+{{ $last := 0 }}
+{{ range $ordered }}
+  {{ $order := .Params.series_order | default 0 }}
+  {{ if or (not (in (slice "int" "int64") (printf "%T" $order))) (le $order $last) }}
+    {{ errorf "시리즈 순서는 중복 없는 양의 정수여야 합니다: %s" .RelPermalink }}
+  {{ end }}
+  {{ $last = $order }}
+{{ end }}
+{{ return $ordered }}

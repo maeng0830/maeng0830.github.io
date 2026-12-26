@@ -1,0 +1,35 @@
+{{ define "main" }}
+  {{ if eq .Section "posts" }}
+    <article class="post">
+      <header>
+        {{ partial "meta.html" . }}
+        <h1>{{ .Title }}</h1>
+        <p class="lede">{{ .RawSummary }}</p>
+        {{ partial "tags.html" . }}
+      </header>
+      <div class="reader">
+        {{ if .Fragments.Headings }}<aside>{{ partial "toc.html" . }}</aside>{{ end }}
+        <section class="prose dark:prose-invert article-content">{{ .Content }}</section>
+      </div>
+      {{ range .GetTerms "series" }}
+        {{/* Hugo의 Next는 정렬된 목록의 앞 항목을 가리킵니다. */}}
+        {{ $pages := partialCached "parts.html" . .RelPermalink }}
+        <nav class="neighbors" aria-label="시리즈 읽는 순서">
+          {{ with $pages.Next $ }}<a href="{{ .RelPermalink }}"><small>← 이전 편</small>{{ .Title }}</a>{{ end }}
+          {{ with $pages.Prev $ }}<a href="{{ .RelPermalink }}"><small>다음 편 →</small>{{ .Title }}</a>{{ end }}
+        </nav>
+      {{ end }}
+      <a class="back" href="{{ site.Home.RelPermalink }}">← 전체 글</a>
+    </article>
+  {{ else }}
+    <article class="about"><h1>{{ .Title }}</h1><div class="prose dark:prose-invert">{{ .Content }}</div></article>
+  {{ end }}
+  {{ if .Store.Get "hasMermaid" }}
+    {{ partial "diagram-viewer.html" . }}
+    {{ $lib := resources.Get "lib/mermaid/mermaid.min.js" }}
+    {{ $render := resources.Get "js/diagrams.js" | minify }}
+    {{ with slice $lib $render | resources.Concat "js/diagrams.bundle.js" | fingerprint }}
+      <script async src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}"></script>
+    {{ end }}
+  {{ end }}
+{{ end }}

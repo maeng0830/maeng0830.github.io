@@ -1,0 +1,15 @@
+[params]
+  robots = "noindex, nofollow"
+[[module.mounts]]
+  source = "content"
+  files = ["about.md", "category/**", "tags/**", "series/**", "posts/_index.md"]
+  target = "content"
+[[module.mounts]]
+  source = "examples/posts"
+  target = "content/posts"
+[[module.mounts]]
+  source = "static"
+  target = "static"
+[[module.mounts]]
+  source = "examples/art"
+  target = "static/art"

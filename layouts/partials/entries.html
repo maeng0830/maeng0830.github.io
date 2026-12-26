@@ -1,0 +1,15 @@
+{{ range $i, $page := . }}
+  <article class="entry">
+    <div>
+      {{ partial "meta.html" . }}
+      <h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
+      <p>{{ .RawSummary }}</p>
+      {{ partial "tags.html" . }}
+    </div>
+    {{ with .Params.cover }}
+      <a class="art" href="{{ $page.RelPermalink }}" tabindex="-1" aria-hidden="true">
+        <img src="{{ . | relURL }}" alt="" width="320" height="200"{{ if ge $i 3 }} loading="lazy"{{ end }}>
+      </a>
+    {{ end }}
+  </article>
+{{ end }}

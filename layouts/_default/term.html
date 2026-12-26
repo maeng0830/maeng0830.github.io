@@ -1,0 +1,14 @@
+{{ define "main" }}
+  {{ if eq .Data.Plural "category" }}
+    {{ partial "feed.html" (dict "pages" .Pages.ByDate.Reverse "filter" .Data.Term) }}
+  {{ else if eq .Data.Plural "series" }}
+    <a class="back" href="{{ "series/" | relURL }}">← 시리즈</a>
+    <h1>{{ .Title }}</h1>
+    <p class="lede">전체 {{ len .Pages }}편 · 읽는 순서대로</p>
+    {{ partial "entries.html" (partial "parts.html" .) }}
+  {{ else }}
+    <a class="back" href="{{ "tags/" | relURL }}">← 태그</a>
+    <h1>#{{ .Title }} <small>{{ len .Pages }}</small></h1>
+    {{ partial "entries.html" .Pages.ByDate.Reverse }}
+  {{ end }}
+{{ end }}

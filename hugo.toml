@@ -1,0 +1,72 @@
+printPathWarnings = true
+panicOnWarning = true
+baseURL = "https://maeng0830.github.io/"
+title = "Brain Gains"
+theme = "blowfish"
+defaultContentLanguage = "ko"
+timeZone = "Asia/Seoul"
+hasCJKLanguage = true
+pluralizeListTitles = false
+enableGitInfo = false
+
+disableLanguages = ["en"]
+[languages.ko]
+  locale = "ko-KR"
+  label = "한국어"
+
+[taxonomies]
+  tag = "tags"
+  series = "series"
+  category = "category"
+
+[outputs]
+  home = ["HTML", "RSS"]
+  section = ["HTML"]
+  term = ["HTML"]
+  taxonomy = ["HTML"]
+
+[markup.goldmark.renderer]
+  unsafe = false
+[markup.highlight]
+  style = "dracula"
+  noClasses = true
+[markup.tableOfContents]
+  startLevel = 2
+  endLevel = 3
+
+[params]
+  description = "뇌 채우기 운동 — 개발하면서 배운 기술과 프로젝트의 시행착오를 기록합니다."
+  isoCode = "ko"
+  enableSearch = false
+  enableCodeCopy = true
+  enableStyledScrollbar = false
+  disableImageZoom = true
+  colorScheme = "congo"
+  defaultAppearance = "dark"
+  autoSwitchAppearance = false
+  smartTOC = false # 현재 위치는 assets/js/notes.js에서 계산합니다.
+  [params.header]
+    layout = "wordmark"
+    mobileMenuStyle = "dropdown"
+  [params.footer]
+    showAppearanceSwitcher = true
+    showScrollToTop = false
+  [params.article]
+    showHeadingAnchors = false
+
+[[menus.main]]
+  name = "글"
+  pageRef = "/"
+  weight = 10
+[[menus.main]]
+  name = "시리즈"
+  pageRef = "/series"
+  weight = 20
+[[menus.main]]
+  name = "태그"
+  pageRef = "/tags"
+  weight = 30
+[[menus.main]]
+  name = "소개"
+  pageRef = "/about"
+  weight = 40

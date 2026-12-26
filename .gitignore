@@ -1,0 +1,10 @@
+/.tools/
+/themes/blowfish/
+/static/fonts/
+/public/
+/resources/
+/.hugo_build.lock
+/node_modules/
+__pycache__/
+.env*
+.DS_Store

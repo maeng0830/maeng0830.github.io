@@ -1,0 +1,16 @@
+{{ define "main" }}
+  {{ $posts := (where site.RegularPages "Section" "posts").ByDate.Reverse }}
+  {{ $ids := newScratch }}
+  {{ range $posts }}
+    {{ if .Date.IsZero }}{{ errorf "발행일이 없습니다: %s" .RelPermalink }}{{ end }}
+    {{ $id := .Params.post_id | default "" }}
+    {{ if not (findRE "^post-[0-9a-f]{32}$" $id) }}
+      {{ errorf "post_id 형식을 확인하세요: %s" .RelPermalink }}
+    {{ else if $ids.Get $id }}
+      {{ errorf "post_id 중복: %s, %s" ($ids.Get $id) .RelPermalink }}
+    {{ else }}
+      {{ $ids.Set $id .RelPermalink }}
+    {{ end }}
+  {{ end }}
+  {{ partial "feed.html" (dict "pages" $posts "filter" "") }}
+{{ end }}
