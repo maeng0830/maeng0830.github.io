@@ -1,0 +1,5 @@
+{{ define "main" }}
+  <h1>{{ .Title }}</h1>
+  {{ if not .Pages }}<p class="lede">아직 공개한 글이 없습니다.</p>{{ end }}
+  {{ partial "entries.html" .RegularPages.ByDate.Reverse }}
+{{ end }}

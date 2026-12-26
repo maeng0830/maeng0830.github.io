@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <defs>
+    <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r=".9" fill="#12594f" opacity=".13"/></pattern>
+    <path id="star" d="M0 -8Q0 0 8 0Q0 0 0 8Q0 0 -8 0Q0 0 0 -8" fill="#fff"/>
+  </defs>
+  <path fill="#dcf5ee" d="M0 0h320v200H0z"/>
+  <path fill="url(#dots)" d="M0 0h320v200H0z"/>
+  <g stroke="#12594f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="163" cy="165" rx="98" ry="11" fill="#31bfa4" stroke="none" opacity=".19"/>
+    <defs><g id="box"><path fill="#8ae5cd" d="M0 20 41 0l41 20v41L41 81 0 61Z"/><path fill="#31bfa4" d="m41 40 41-20v41L41 81Z"/><path fill="white" d="M0 20 41 0l41 20-41 20Z"/><path d="m20 10 40 20v14l7-4V27L27 7" fill="#8ae5cd"/><path d="m9 42 15 7m-15 0 9 4"/></g></defs>
+    <path d="m160 80v27m-58 30 58 28 58-28M80 102V68l60-28m100 62V68l-60-28" stroke-dasharray="4 6"/>
+    <use href="#box" x="119" y="23"/>
+    <use href="#box" x="52" y="84"/>
+    <use href="#box" x="186" y="84"/>
+    <use href="#star" x="57" y="54"/><use href="#star" x="254" y="45"/>
+  </g>
+</svg>

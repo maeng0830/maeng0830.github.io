@@ -1,0 +1,14 @@
+<dialog id="diagram-viewer" aria-label="도식 확대 보기">
+  <form method="dialog" class="diagram-tools">
+    <strong>도식 보기</strong>
+    <div>
+      <button type="button" data-zoom="out" aria-label="축소">−</button>
+      <output aria-label="확대 비율">100%</output>
+      <button type="button" data-zoom="in" aria-label="확대">+</button>
+      <button type="button" data-zoom="fit">화면 맞춤</button>
+    </div>
+    <button aria-label="닫기" title="닫기 (Esc)">{{ partial "icon.html" "xmark" }}</button>
+  </form>
+  <div class="diagram-viewport" tabindex="0" autofocus
+    aria-label="도식. 더하기와 빼기 키로 확대, 축소하고 방향키로 이동합니다. 0을 누르면 화면에 맞춥니다."></div>
+</dialog>

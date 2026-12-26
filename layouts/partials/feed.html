@@ -1,0 +1,20 @@
+<div class="section-head">
+  <h1>최신 글 <small>{{ len .pages }}</small></h1>
+  <div role="group" aria-label="목록 보기 방식" class="view" hidden>
+    <button data-view="list" aria-label="목록 보기" title="목록 보기" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"/></svg>
+    </button>
+    <button data-view="grid" aria-label="격자 보기" title="격자 보기" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+    </button>
+  </div>
+</div>
+<nav class="filters" aria-label="글 유형">
+  <a href="{{ site.Home.RelPermalink }}" {{ if not .filter }}aria-current="page"{{ end }}>전체</a>
+  {{ range (site.GetPage "/category").Pages.ByWeight }}
+    <a href="{{ .RelPermalink }}" {{ if eq $.filter .Data.Term }}aria-current="page"{{ end }}>{{ .Title }}</a>
+  {{ end }}
+</nav>
+<div id="feed">
+  {{ if .pages }}{{ partial "entries.html" .pages }}{{ else }}<p>아직 공개한 글이 없습니다.</p>{{ end }}
+</div>
