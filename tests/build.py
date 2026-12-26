@@ -1,4 +1,5 @@
 """실제 글과 예제 분리, RSS, 출력 경로 충돌 및 시리즈 정렬을 임시 프로젝트에서 확인합니다."""
+from base64 import b64decode
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
@@ -6,6 +7,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
+
+from public_posts import check_image, check_posts, require
 
 ROOT = Path(__file__).resolve().parents[1]
 HUGO = ROOT / ".tools/hugo"
@@ -18,6 +21,7 @@ class Page(HTMLParser):
         self.ids = set()
         self.sources = []
         self.links = []
+        self.images = set()
         self.feed(file.read_text())
         self.close()
 
@@ -28,29 +32,49 @@ class Page(HTMLParser):
         if attrs.get("id"):
             self.ids.add(attrs["id"])
         if tag == "a" and "href" in attrs:
-            self.links.append(attrs["href"])
+            self.links.append(("a", attrs["href"]))
         if tag == "img":
-            self.links.append(attrs.get("src"))
+            self.links.append((tag, attrs.get("src")))
+            if "data-zoom-src" in attrs:
+                self.links.append((tag, attrs["data-zoom-src"]))
+            self.images.add(attrs.get("data-zoom-src") or attrs.get("src"))
         if tag in ("img", "source") and "srcset" in attrs:
-            for entry in attrs["srcset"].split(","):
+            for entry in (attrs["srcset"] or "").split(","):
                 if entry.strip():
-                    self.links.append(entry.split()[0])
+                    self.links.append((tag, entry.split()[0]))
+
+
+def site_url(base, link):
+    if not link or link.strip().startswith("//") or "\\" in link:
+        raise ValueError
+    url = urlsplit(urljoin(base, link))
+    if url.scheme not in ("http", "https") or not url.hostname or url.username is not None:
+        raise ValueError
+    # 기본 포트를 명시한 절대 주소와 같은 사이트의 상대 주소를 동일하게 비교합니다.
+    netloc = url.netloc.lower()
+    if url.port == (443 if url.scheme == "https" else 80):
+        netloc = netloc.rsplit(":", 1)[0]
+    return url._replace(netloc=netloc)
 
 
 def broken_links(output):
     # RSS의 사이트 주소를 사용해 같은 도메인의 절대 링크도 로컬에서 확인합니다.
     base = ElementTree.parse(output / "index.xml").findtext("./channel/link")
-    origin = urlsplit(base)
+    origin = site_url(base, base)
     pages = {path: Page(path) for path in output.rglob("*.html")}
     broken = []
     for page, html in pages.items():
         relative = page.relative_to(output).as_posix()
-        for link in html.links:
-            if not link:
-                broken.append(f"{relative} → 빈 주소")
+        for tag, link in html.links:
+            try:
+                url = site_url(base + relative, link)
+            except ValueError:
+                broken.append(f"{relative} → 지원하지 않는 주소")
                 continue
-            url = urlsplit(urljoin(base + relative, link))
-            if url.netloc != origin.netloc or url.scheme not in ("http", "https"):
+            if tag != "a" and (url.scheme != origin.scheme or url.netloc != origin.netloc):
+                broken.append(f"{relative} → 외부 이미지")
+                continue
+            if url.netloc != origin.netloc:
                 continue
             path = unquote(url.path).removeprefix(unquote(origin.path))
             target = (output / path).resolve()
@@ -68,7 +92,24 @@ def broken_links(output):
 
 def check_links(output):
     broken = broken_links(output)
-    assert not broken, "내부 링크·이미지 오류\n" + "\n".join(broken)
+    if broken:
+        raise SystemExit("내부 링크·이미지 오류\n" + "\n".join(broken))
+
+
+def check_rendered(output, bundles):
+    base = ElementTree.parse(output / "index.xml").findtext("./channel/link")
+    for slug, names in bundles.items():
+        page = output / "posts" / slug / "index.html"
+        require(page.is_file(), "공개 주소에 글이 없습니다")
+        address = urljoin(base, f"posts/{slug}/")
+        # Blowfish는 큰 그림의 src에 축소본을 넣으므로 원본 주소와 대조합니다.
+        try:
+            shown = {site_url(address, src) for src in Page(page).images}
+        except ValueError:
+            raise ValueError("지원하지 않는 이미지 주소") from None
+        expected = {site_url(address, "images/" + name) for name in names}
+        require(shown == expected, "본문 이미지와 공개 파일 불일치")
+        require(all((page.parent / "images" / name).is_file() for name in names), "원본 이미지 누락")
 
 
 def build(project, output, *, demo=False, error=None, base=BASE):
@@ -90,6 +131,129 @@ def rss_urls(output):
     return [item.text for item in ElementTree.parse(output / "index.xml").findall("./channel/item/link")]
 
 
+def rejected(action, reason):
+    try:
+        action()
+    except ValueError as error:
+        assert reason in str(error), error
+    else:
+        raise AssertionError(f"차단되지 않은 게시글 · {reason}")
+
+
+def check_gifs(images):
+    path = images / "pixel.gif"
+    # 1×1 GIF의 전역 색상표에도 주석 시작 바이트를 넣어 데이터 오탐을 검사합니다.
+    header = bytes.fromhex("474946383961 01000100 800000 21fe00 ffffff")
+    frame = bytes.fromhex("2c 0000000001000100 00 02 02440100")
+    control = bytes.fromhex("21f9 04 000a0000 00")
+    loop = b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
+    note = b"\x21\xfe\x02ab\x02cd\x00"
+    path.write_bytes(header + loop + control + frame + control + frame + b";")
+    check_image(path)
+    for blocks in (note + frame, frame + note + frame, frame + note, b"\x21\xff\x0bXMP DataXMP\x00" + frame):
+        path.write_bytes(header + blocks + b";")
+        rejected(lambda: check_image(path), "메타데이터")
+    path.write_bytes(header + frame[:-2])
+    rejected(lambda: check_image(path), "GIF")
+    path.unlink()
+
+
+def check_sample_post(project):
+    content = project / "content"
+    folder = content / "posts/sample"
+    images = folder / "images"
+    images.mkdir(parents=True)
+    source = """+++
+title = "그림과 링크 확인"
+summary = "본문과 이미지를 확인합니다."
+slug = "sample"
+category = "project"
+tags = ["확인"]
+post_id = "post-00000000000000000000000000000003"
+date = 2025-01-01
+lastmod = 2025-01-02
+series = ["테스트"]
+series_order = 100
++++
+
+## 본문
+
+[시작](#본문) [소개](/about/) [외부 자료](https://example.org/)
+
+![점](images/dot.png)
+
+```mermaid
+flowchart LR
+    %% 설명
+    A --> B
+```
+
+~~~html
+<!-- 예제 -->
+<p>예제</p>
+~~~
+
+`%%` 기호와 `<!-- 예제 -->`를 설명합니다.
+"""
+    check_gifs(images)
+    article = folder / "index.md"
+    article.write_text(source)
+    image = images / "dot.png"
+    image.write_bytes(b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4wPMfAANbAcww66l3AAAAAElFTkSuQmCC"))
+    bundles = check_posts(content)
+    output = build(project, "sample-site")
+    check_rendered(output, bundles)
+    check_links(output)
+    assert rss_urls(output) == [BASE + "posts/sample/"]
+    assert (output / "posts/sample/images/dot.png").read_bytes() == image.read_bytes()
+
+    for before, after, reason in (
+        ("sample", "other", "주소"),
+        ("category =", "draft = true\ncategory =", "속성"),
+        ("summary =", 'proof = "memo"\nsummary =', "속성"),
+        ("2025-01-02", "2024-01-01", "수정일"),
+        ("100", "false", "시리즈"),
+        ("확인합니다", "obsidian://open", "개인 경로"),
+        ("그림과 링크", "[[내부 링크]]", "내부 링크"),
+        ("[시작]", "%% 메모 %%", "메모"),
+        ("[시작]", "1%%메모2%%", "메모"),
+        ("[시작]", "<!-- 본문 메모 -->", "메모"),
+        ("[시작]", "%3C%21--메모--%3E", "메모"),
+        ("%% 설명", "token = placeholder", "인증 정보"),
+        ("<!-- 예제 -->", "obsidian://open", "개인 경로"),
+        ("~~~html", "~~~dataview", "플러그인"),
+        ("[시작]", "token = placeholder", "인증 정보"),
+        ("[시작]", "file%3A%2F%2Fexample", "개인 경로"),
+    ):
+        article.write_text(source.replace(before, after))
+        rejected(lambda: check_posts(content), reason)
+    article.write_text(source)
+    extra = folder / "review.json"
+    extra.write_text("{}")
+    rejected(lambda: check_posts(content), "미허용")
+    extra.unlink()
+    extra = images / "extra.png"
+    extra.symlink_to(image)
+    rejected(lambda: check_posts(content), "이미지 경로")
+    extra.unlink()
+    extra.write_bytes(image.read_bytes())
+    rejected(lambda: check_rendered(output, check_posts(content)), "불일치")
+    extra.write_bytes(b"not a picture")
+    rejected(lambda: check_posts(content), "이미지 형식")
+    extra.write_bytes(image.read_bytes() + b"tEXt")
+    rejected(lambda: check_posts(content), "메타데이터")
+    extra.unlink()
+    article.write_text(source.replace("images/dot.png", "https://example.org/dot.png"))
+    rejected(lambda: check_rendered(build(project, "remote-image"), bundles), "불일치")
+    shutil.rmtree(folder)
+
+
+# 복사나 Hugo 실행 전에 원본 경로와 공개 대상을 확인합니다.
+try:
+    bundles = check_posts(ROOT / "content")
+except ValueError as error:
+    raise SystemExit(f"게시글 공개 검사 실패 · {error}") from None
+
 with TemporaryDirectory() as temp:
     project = Path(temp)
     for folder in ("assets", "content", "examples", "layouts", "i18n", "static", "themes/blowfish"):
@@ -98,11 +262,14 @@ with TemporaryDirectory() as temp:
         shutil.copyfile(ROOT / config, project / config)
 
     # 현재 공개 글도 실제로 빌드하고, 아래 고정된 개수·주소 검사는 별도 표본으로 실행합니다.
-    check_links(build(project, "public", base=None))
+    public = build(project, "public", base=None)
+    check_rendered(public, bundles)
+    check_links(public)
     published = project / "content/posts"
     published.rename(project / "original-posts")
     published.mkdir()
     shutil.copyfile(project / "original-posts/_index.md", published / "_index.md")
+    check_sample_post(project)
     first = published / "first.md"
     first_id = 'post_id = "post-00000000000000000000000000000001"'
     second_id = 'post_id = "post-00000000000000000000000000000002"'
@@ -139,6 +306,26 @@ with TemporaryDirectory() as temp:
     errors = "\n".join(broken_links(invalid))
     for missing in ("missing-cover.svg", "/posts/lost/", "#lost", "lost.svg"):
         assert missing in errors, errors
+    local = "/bg.svg"
+    remote = "https://cdn.example.org/bg.svg"
+    probes = [
+        '<a href="https://EXAMPLE.INVALID/posts/gone/">검사</a>',
+        '<a href="https://example.invalid:443/missing/">검사</a>',
+        '<a href="http://example.invalid:80/posts/first/#lost">검사</a>',
+        '<a href="file:///invalid">검사</a>',
+        '<a href="//example.org/path">검사</a>',
+        f'<img src="{remote}" data-zoom-src="{local}">',
+        f'<img src="{local}" srcset="{local} 1x, {remote} 2x">',
+        f'<picture><source srcset="{remote} 2x"><img src="{local}"></picture>',
+        f'<img src="{local}" data-zoom-src="{remote}">',
+    ]
+    for i, markup in enumerate(probes):
+        (invalid / f"probe-{i}.html").write_text(markup)
+    (invalid / "probe-ok.html").write_text(
+        f'<a href="{remote}">외부 자료</a><img src="https://example.invalid:443/bg.svg">'
+    )
+    failures = {line.split(" → ")[0] for line in broken_links(invalid) if line.startswith("probe-")}
+    assert failures == {f"probe-{i}.html" for i in range(len(probes))}, failures
     first.write_text(source)
     assert rss_urls(normal) == [BASE + "posts/first/"]
     demo = build(project, "demo", demo=True)
@@ -180,4 +367,4 @@ with TemporaryDirectory() as temp:
         middle.write_text(original.replace("series_order = 150", bad))
         build(project, "bad", demo=True, error="시리즈 순서")
 
-print("빌드 검사 통과 · 발행일·글 ID, 내부 링크·이미지, 줄 번호 원문, 공개 글과 예제 분리, 주소 충돌 차단, 도메인 변경, RSS, 시리즈 순서")
+print("빌드 검사 통과 · 게시글 공개 범위, 발행일·글 ID, 내부 링크·이미지, 줄 번호 원문, 공개 글과 예제 분리, 주소 충돌 차단, 도메인 변경, RSS, 시리즈 순서")
