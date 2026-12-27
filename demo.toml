@@ -1,4 +1,5 @@
 [params]
+  demo = true
   robots = "noindex, nofollow"
 [[module.mounts]]
   source = "content"

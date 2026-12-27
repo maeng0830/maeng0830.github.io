@@ -1,9 +1,12 @@
-"""예제 빌드만 임시 루프백 서버에서 확인합니다. Python Playwright와 Chromium이 필요합니다."""
+"""예제 빌드와 모의 댓글 연동을 확인합니다. Python Playwright와 Chromium이 필요합니다."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from urllib.parse import unquote, urlsplit
+import shutil
+import subprocess
 import sys
 
 from playwright.sync_api import expect, sync_playwright
@@ -155,6 +158,100 @@ def check_feed(page, base):
     assert feed.evaluate("el => getComputedStyle(el).display") != "grid"
 
 
+def check_comments(browser, temp):
+    # 공개 글 개수에 의존하지 않고 운영 템플릿과 압축된 JS를 함께 검사합니다.
+    repo = Path(__file__).resolve().parents[1]
+    content, output = temp / "content", temp / "public"
+    shutil.copytree(repo / "content", content, ignore=shutil.ignore_patterns("posts"))
+    shutil.copytree(repo / "examples/posts/docker-storage", content / "posts/docker-storage")
+    base = "https://example.invalid/"
+    url = base + "posts/docker-storage/"
+    subprocess.run([repo / ".tools/hugo", "--environment", "production", "--baseURL", base,
+                    "--contentDir", content, "--destination", output, "--noBuildLock", "--quiet"],
+                   cwd=repo, check=True)
+
+    page = browser.new_page(viewport={"width": 390, "height": 640})
+    page.set_default_timeout(4000)
+    page.clock.install()
+    calls, errors = [], []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    block_client = False
+
+    def intercept(route):
+        request = route.request
+        if request.url.startswith(base):
+            path = (output / unquote(urlsplit(request.url).path).lstrip("/")).resolve()
+            assert path.is_relative_to(output)
+            if path.is_dir():
+                path /= "index.html"
+            route.fulfill(path=path)
+        elif request.url == "https://giscus.app/client.js":
+            calls.append(request)
+            if block_client:
+                route.abort()
+                return
+            route.fulfill(content_type="text/javascript", headers={"Access-Control-Allow-Origin": "*"},
+                          body="""const frame = document.createElement('iframe');
+                                  frame.src = 'https://giscus.app/ko/widget';
+                                  frame.dataset.url = location.href;
+                                  document.querySelector('.giscus').append(frame);""")
+        elif request.url == "https://giscus.app/ko/widget":
+            route.fulfill(content_type="text/html", body="""<body><script>
+                onmessage = e => document.body.textContent = e.data.giscus.setConfig.theme;
+                </script></body>""")
+        else:
+            errors.append("허용하지 않은 외부 요청")
+            route.abort()
+
+    page.route("**/*", intercept)
+    page.goto(url + "?source=private#reading")
+    page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert not calls and not page.locator("script[src*='giscus.app']").count()
+    assert page.locator('meta[name="giscus:backlink"]').get_attribute("content") == url
+    page.locator(".comments").scroll_into_view_if_needed()
+    widget = page.frame_locator(".giscus iframe").locator("body")
+    expect(widget).to_have_text("dark")
+    assert page.locator(".giscus iframe").get_attribute("data-url") == url + "#reading"
+    assert "referer" not in calls[0].all_headers()
+    data = page.locator("script[src*='giscus.app']").evaluate("s => ({...s.dataset})")
+    assert data["mapping"] == "specific" and data["term"] == page.locator(".comments").get_attribute("data-post")
+    assert data["strict"] == "1" and data["category"] == "Blog Comments"
+    assert data["lang"] == "ko" and data["theme"] == "dark" and data["reactionsEnabled"] == "1"
+    page.locator("#appearance-switcher-mobile").click()
+    expect(widget).to_have_text("light")
+    assert len(calls) == 1
+
+    # iframe의 load만으로는 정상 응답으로 보지 않습니다. 늦은 응답도 같은 프레임에서 받습니다.
+    status = page.locator('.comments [role="status"]')
+    page.clock.fast_forward(11000)
+    expect(status).to_contain_text("댓글 응답이 늦어지고 있습니다")
+    widget.evaluate("() => parent.postMessage({giscus:{resizeHeight: 380}}, 'https://example.invalid')")
+    expect(status).to_be_empty()
+
+    # 로그인 복귀 시 스크롤 없이 처리하고, 스크립트나 저장소가 막혀도 주소를 정리합니다.
+    callback = url + "?source=private&giscus=fake-session#return"
+    page.goto(callback)
+    expect(widget).to_have_text("light")
+    assert page.url == url + "#return"
+    assert page.evaluate("JSON.parse(localStorage.getItem('giscus-session'))") == "fake-session"
+    assert len(calls) == 2
+    block_client = True
+    page.goto(callback)
+    expect(status).to_contain_text("댓글을 불러오지 못했습니다")
+    assert page.url == url + "#return"
+    expect(page.locator(".article-content")).to_contain_text("볼륨")
+
+    page.add_init_script("""Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('blocked', 'SecurityError'); }
+    })""")
+    page.goto(callback)
+    expect(status).to_contain_text("로그인 정보를 저장하지 못했습니다")
+    assert "giscus" not in page.url and "fake-session" not in page.url
+    assert len(calls) == 3 and not errors, errors
+    page.close()
+    print("댓글 검사 통과 · 운영 빌드, 지연 로딩, 주소 정리, 로그인 복귀, 위젯 지연·실패")
+
+
 def verify(page, base, root):
     problems = []
     page.on("pageerror", lambda err: problems.append(str(err)))
@@ -275,5 +372,7 @@ if __name__ == "__main__":
             browser = pw.chromium.launch()
             page = browser.new_page(color_scheme="light", permissions=["clipboard-read", "clipboard-write"])
             verify(page, f"http://127.0.0.1:{server.server_port}", root)
+            with TemporaryDirectory() as temp:
+                check_comments(browser, Path(temp))
             browser.close()
         server.shutdown()

@@ -27,6 +27,18 @@ bash scripts/preview.sh
 - 목록 이미지는 8:5 영역에 맞춰 가운데를 기준으로 잘라 표시합니다. 첫 세 글 이후의 이미지는 브라우저가 필요할 때 불러옵니다.
 - [Hugo 0.172.3](https://github.com/gohugoio/hugo/releases/tag/v0.172.3), [Blowfish 3.13.0](https://github.com/nunocoracao/blowfish/tree/v3.13.0), [Pretendard 1.3.9](https://github.com/orioncactus/pretendard/tree/v1.3.9)를 사용합니다. 설치 스크립트가 내려받은 파일의 SHA-256을 대조합니다. 글꼴은 페이지에 필요한 문자 범위만 받아오며 분할 파일과 이용 조건은 사이트의 `/fonts/`에 함께 제공합니다.
 
+## 게시글 댓글
+
+공개 글 하단에 가까워지면 [Giscus](https://giscus.app/ko)를 불러옵니다. 댓글은 로그인 없이 읽을 수 있습니다. 댓글을 쓰거나 반응을 남기려면 GitHub 로그인과 Giscus 권한 허용이 필요합니다. 댓글과 작성자의 GitHub 프로필은 공개됩니다.
+
+- 첫 댓글이나 반응이 달리면 이 저장소의 GitHub Discussions에서 `Blog Comments` 카테고리에 글별 토론이 만들어집니다. 전용 카테고리는 공지 형식으로 유지합니다. 개발 작업은 Issues에서 관리합니다.
+- 공개 토론에는 게시글의 정식 주소를 사용합니다. 댓글을 불러오기 전에 주소창의 쿼리 매개변수를 제거하고 본문 내 이동 위치(`#…`)는 유지합니다.
+- 로그인 후 돌아오면 주소에서 세션 값을 먼저 제거하고 [Giscus 클라이언트](https://github.com/giscus/giscus/blob/main/client.ts)가 사용하는 브라우저 저장소에 저장합니다. 이때는 스크롤을 기다리지 않고 댓글을 불러옵니다. 저장이 차단되면 로그인 안내를 표시합니다.
+- 위젯이 10초 안에 응답하지 않으면 지연 안내를 표시합니다. 응답이 도착하면 안내가 사라집니다. 이 동안에도 본문을 읽을 수 있습니다.
+- [댓글 스크립트](assets/js/comments.js)는 `post_id`로 토론을 찾습니다. 글 제목이나 주소를 바꿀 때 ID를 유지하고 다른 글에서 재사용하지 마세요. 저장소나 카테고리를 바꾸면 Giscus 설치 대상과 공개 ID를 다시 확인합니다.
+- 도메인을 변경할 때는 `hugo.toml`의 `baseURL`과 [Giscus 허용 출처](giscus.json)를 함께 갱신합니다. 비공개 미리보기와 예제 빌드에는 댓글을 넣지 않습니다.
+- 댓글에서 오류 제보를 받으면 근거를 확인하고 원고 정정 절차를 따릅니다. 댓글은 Wiki나 학습 범위에 자동으로 추가되지 않습니다.
+
 ## 검증
 
 ```bash
@@ -35,6 +47,8 @@ python3 -B tests/build.py
 .tools/hugo --config hugo.toml,demo.toml --destination .tools/demo --cleanDestinationDir --panicOnWarning
 python3 -B tests/browser.py .tools/demo
 ```
+
+브라우저 검사는 예제 화면을 점검한 뒤, 가상 게시글 한 편을 임시 폴더에 운영 설정으로 빌드합니다. 댓글 서비스의 응답을 모의 처리하므로 GitHub 로그인이나 실제 댓글 작성은 필요하지 않습니다.
 
 ### 게시글 공개 검사
 

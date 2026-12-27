@@ -264,6 +264,10 @@ html:has(#diagram-viewer[open]) { overflow: hidden; }
 .neighbors { display: flex; flex-wrap: wrap; gap: 12px; margin: 40px 0; }
 .neighbors a { flex: 1 1 260px; font-size: 17px; border-radius: 12px; background: var(--tint); padding: 18px; font-weight: 640; }
 .neighbors small { display: block; margin-bottom: 4px; }
+.comments { max-width: 840px; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 28px; }
+.comments [role="status"]:empty { display: none; }
+.comments h2 { font-size: 22px; font-weight: 700; }
+.comments p, .comments noscript { margin: 8px 0 20px; font-size: 15px; line-height: 1.7; color: var(--sub); }
 .about { max-width: 730px; margin: auto; }
 .about h1 { margin-bottom: 28px; }
 .prose .highlight-wrapper .copy-button:is(:hover,:focus-visible) { background: #53637b; color: white; }
