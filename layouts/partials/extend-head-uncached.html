@@ -1,3 +1,6 @@
+{{ if and .IsHome hugo.IsProduction (not hugo.IsServer) (not site.Params.demo) (eq site.BaseURL "https://maeng0830.github.io/") }}
+  <meta name="google-site-verification" content="tYjenuEosbtgNSujDMjNZu-a2wjBAwOzt4S1mFJ-zCY">
+{{ end }}
 {{ if and .IsPage (eq .Section "posts") hugo.IsProduction (not hugo.IsServer) (not site.Params.demo) (hasPrefix site.BaseURL "https://") }}
   {{ .Store.Set "comments" true }}
   <meta name="giscus:backlink" content="{{ .Permalink }}">
@@ -5,6 +8,7 @@
   <script>
     (() => {
       const url = new URL(location.href);
+      if (url.search) document.documentElement.dataset.skipVisits = 'true';
       if (!url.searchParams.has('giscus')) return;
       const session = url.searchParams.get('giscus');
       url.searchParams.delete('giscus');

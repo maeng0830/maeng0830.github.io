@@ -3,6 +3,7 @@ from base64 import b64decode
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
+import json
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -265,6 +266,14 @@ with TemporaryDirectory() as temp:
     public = build(project, "public", base=None)
     check_rendered(public, bundles)
     check_links(public)
+    verification = 'name="google-site-verification"'
+    assert (public / "index.html").read_text().count(verification) == 1
+    for path in ("index.html", "posts/index.html", "about/index.html"):
+        assert (public / path).read_text().count("/js/visits.") == 1
+    assert "/js/visits." not in (public / "404.html").read_text()
+    for path in public.rglob("*.html"):
+        if path != public / "index.html":
+            assert verification not in path.read_text()
     published = project / "content/posts"
     published.rename(project / "original-posts")
     published.mkdir()
@@ -295,8 +304,12 @@ with TemporaryDirectory() as temp:
     first.write_text(source + "\n" + numbered)
     normal = build(project, "normal")
     check_links(normal)
+    assert verification not in (normal / "index.html").read_text()
+    assert json.loads((normal / "post-ids.json").read_text()) == {"/posts/first/": first_id.split('"')[1]}
     page = normal / "posts/first/index.html"
     assert Page(page).sources == [sample, sample]
+    for html in normal.rglob("*.html"):
+        assert "/js/visits." not in html.read_text() and "data-site=" not in html.read_text()
 
     # 주소와 제목이 바뀌어도 댓글은 post_id로 연결하고 같은 제목의 다른 글은 구분합니다.
     assert 'data-post="post-00000000000000000000000000000001"' in page.read_text()
@@ -308,13 +321,19 @@ with TemporaryDirectory() as temp:
     first.write_text(source.replace("첫 글", "같은 제목").replace("+++", '+++\nslug = "renamed"', 1))
     second.write_text(source.replace("첫 글", "같은 제목").replace(first_id, second_id))
     moved = build(project, "moved", base="https://another.invalid/")
+    mapping = json.loads((moved / "post-ids.json").read_text())
+    assert "/posts/first/" not in mapping
     for slug, field in (("renamed", first_id), ("second", second_id)):
+        assert mapping[f"/posts/{slug}/"] == field.split('"')[1]
         text = (moved / "posts" / slug / "index.html").read_text()
         assert "data-post=" + field.split(" = ")[1] in text
         assert f'name="giscus:backlink" content="https://another.invalid/posts/{slug}/"' in text
     private = build(project, "private", environment="development", base="http://127.0.0.1:1313/preview/")
+    assert verification not in (private / "index.html").read_text()
+    assert not (private / "post-ids.json").exists()
     for path in private.rglob("*.html"):
         assert "/js/comments." not in path.read_text() and "giscus" not in path.read_text()
+        assert "/js/visits." not in path.read_text() and "data-site=" not in path.read_text()
     second.unlink()
 
     first.write_text(
@@ -349,6 +368,8 @@ with TemporaryDirectory() as temp:
     assert rss_urls(normal) == [BASE + "posts/first/"]
     demo = build(project, "demo", demo=True)
     check_links(demo)
+    assert verification not in (demo / "index.html").read_text()
+    assert not (demo / "post-ids.json").exists()
     assert not (demo / "posts/first").exists()
     posts = project / "examples/posts"
     assert sorted(rss_urls(demo)) == sorted(f"{BASE}posts/{entry.name}/" for entry in posts.iterdir())
@@ -356,6 +377,7 @@ with TemporaryDirectory() as temp:
         if file.suffix in {".html", ".xml"}:
             assert "maeng0830.github.io" not in file.read_text(), file
             assert "/js/comments." not in file.read_text() and "giscus" not in file.read_text()
+            assert "/js/visits." not in file.read_text() and "data-site=" not in file.read_text()
 
     for entry in posts.iterdir():
         assert not (normal / "posts" / entry.name).exists()
