@@ -1,4 +1,19 @@
+{{ $stats := and hugo.IsProduction (not hugo.IsServer) (not site.Params.demo) (ne .Kind "404") (hasPrefix site.BaseURL "https://") (eq site.BaseURL site.Params.webAnalyticsURL) site.Params.webAnalyticsToken }}
 <footer class="site-foot">
   <span>© {{ now.Year }} {{ site.Title }}</span>
+  {{ with $stats }}
+    <details class="visit-info">
+      <summary>방문 통계 안내</summary>
+      <div>
+        <p>어떤 글이 읽히는지 알아보기 위해 Cloudflare Web Analytics를 사용합니다. 페이지 경로, 유입 정보와 로딩 성능이 Cloudflare로 전송됩니다. 방문 통계에 쿠키를 쓰지 않습니다.</p>
+        <p>운영자는 날짜별 조회수와 방문 횟수, 유입 도메인별 집계를 비공개로 보관합니다. <a href="https://www.cloudflare.com/web-analytics/">수집 방식 알아보기</a></p>
+        <label hidden><input type="checkbox"> 이 브라우저에서 집계 제외</label>
+        <p role="status"></p>
+        <noscript>자바스크립트가 꺼져 있어 방문 통계를 수집하지 않습니다.</noscript>
+      </div>
+    </details>
+    {{ $loader := resources.Get "js/visits.js" | minify | fingerprint }}
+    <script defer src="{{ $loader.RelPermalink }}" data-site="{{ . }}"></script>
+  {{ end }}
   <a href="#the-top">맨 위로 ↑</a>
 </footer>

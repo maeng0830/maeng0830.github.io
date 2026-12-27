@@ -35,6 +35,9 @@ disableLanguages = ["en"]
   endLevel = 3
 
 [params]
+  # 공개 HTML에 들어가는 Web Analytics 식별자입니다. 통계 조회용 API 키를 넣지 마세요.
+  webAnalyticsURL = "https://maeng0830.github.io/"
+  webAnalyticsToken = "9ded62f51ae44a1b8bf026e4c86fc9b0"
   description = "뇌 채우기 운동 — 개발하면서 배운 기술과 프로젝트의 시행착오를 기록합니다."
   isoCode = "ko"
   enableSearch = false

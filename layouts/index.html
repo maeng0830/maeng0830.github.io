@@ -12,5 +12,15 @@
       {{ $ids.Set $id .RelPermalink }}
     {{ end }}
   {{ end }}
+  {{/* 통계 시트에서 주소가 바뀐 글을 식별할 수 있도록 공개 글의 경로와 ID만 내보냅니다. */}}
+  {{ if and hugo.IsProduction (not hugo.IsServer) (not site.Params.demo) (hasPrefix site.BaseURL "https://") }}
+    {{ $paths := newScratch }}
+    {{ $paths.Set "ids" (dict) }}
+    {{ range $posts }}
+      {{ $paths.SetInMap "ids" .RelPermalink .Params.post_id }}
+    {{ end }}
+    {{ $catalog := resources.FromString "post-ids.json" ($paths.Get "ids" | jsonify) }}
+    {{ $catalog.Publish }}
+  {{ end }}
   {{ partial "feed.html" (dict "pages" $posts "filter" "") }}
 {{ end }}

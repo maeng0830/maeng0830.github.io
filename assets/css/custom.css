@@ -124,7 +124,13 @@ time { letter-spacing: .01em; font-variant-numeric: tabular-nums; }
 .grid-view #feed p { font-size: 16px; }
 .grid-view #feed .series-link { width: 100%; }
 .grid-view #feed .series-link::before { display: none; }
-.site-foot { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); padding: 24px 0; border-top: 1px solid var(--line); }
+.site-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--muted); padding: 24px 0; border-top: 1px solid var(--line); }
+.visit-info { display: contents; }
+.visit-info summary, .visit-info label { cursor: pointer; }
+.visit-info summary:hover, .visit-info a { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.visit-info div { order: 1; flex-basis: 100%; background: var(--tint); color: var(--sub); padding: 16px; border-radius: 12px; }
+.visit-info p + p:not(:empty), .visit-info label:not([hidden]) { display: block; margin-top: 8px; }
+.visit-info input { vertical-align: middle; accent-color: var(--accent-fill); }
 .back { display: inline-block; color: var(--accent); font-size: 16px; font-weight: 620; margin-bottom: 18px; }
 .lede { color: var(--sub); margin-top: 10px; font-size: 18px; }
 .collection, .directory { margin-top: 30px; }

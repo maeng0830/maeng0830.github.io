@@ -1,4 +1,4 @@
-"""예제 빌드와 모의 댓글 연동을 확인합니다. Python Playwright와 Chromium이 필요합니다."""
+"""예제 빌드와 모의 댓글·방문 통계 연동을 확인합니다. Python Playwright와 Chromium이 필요합니다."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -158,7 +158,7 @@ def check_feed(page, base):
     assert feed.evaluate("el => getComputedStyle(el).display") != "grid"
 
 
-def check_comments(browser, temp):
+def check_integrations(browser, temp):
     # 공개 글 개수에 의존하지 않고 운영 템플릿과 압축된 JS를 함께 검사합니다.
     repo = Path(__file__).resolve().parents[1]
     content, output = temp / "content", temp / "public"
@@ -166,14 +166,20 @@ def check_comments(browser, temp):
     shutil.copytree(repo / "examples/posts/docker-storage", content / "posts/docker-storage")
     base = "https://example.invalid/"
     url = base + "posts/docker-storage/"
+    config = temp / "analytics.toml"
+    config.write_text(f'[params]\nwebAnalyticsURL = "{base}"\nwebAnalyticsToken = "{"a" * 32}"\n')
     subprocess.run([repo / ".tools/hugo", "--environment", "production", "--baseURL", base,
+                    "--config", f"hugo.toml,{config}",
                     "--contentDir", content, "--destination", output, "--noBuildLock", "--quiet"],
                    cwd=repo, check=True)
+    # 예제 글의 목록 썸네일은 운영 정적 파일에 없으므로 임시 사이트에서만 제공합니다.
+    (output / "art").mkdir(exist_ok=True)
+    shutil.copyfile(repo / "examples/art/docker-storage.svg", output / "art/docker-storage.svg")
 
     page = browser.new_page(viewport={"width": 390, "height": 640})
     page.set_default_timeout(4000)
     page.clock.install()
-    calls, errors = [], []
+    calls, beacons, errors = [], [], []
     page.on("pageerror", lambda err: errors.append(str(err)))
     block_client = False
 
@@ -185,6 +191,9 @@ def check_comments(browser, temp):
             if path.is_dir():
                 path /= "index.html"
             route.fulfill(path=path)
+        elif request.url == "https://static.cloudflareinsights.com/beacon.min.js":
+            beacons.append(request)
+            route.abort()
         elif request.url == "https://giscus.app/client.js":
             calls.append(request)
             if block_client:
@@ -204,6 +213,27 @@ def check_comments(browser, temp):
             route.abort()
 
     page.route("**/*", intercept)
+    page.goto(base)
+    if page.evaluate("navigator.doNotTrack === '1' || navigator.globalPrivacyControl"):
+        raise AssertionError("기본 통계 동작 검사에는 추적 거부가 해제된 브라우저가 필요합니다.")
+    assert len(beacons) == 1 and "referer" not in beacons[0].all_headers()
+    config = page.locator("script[data-cf-beacon]").evaluate("s => JSON.parse(s.dataset.cfBeacon)")
+    assert config == {"spa": False, "token": "a" * 32}
+    expect(page.locator("main")).to_be_visible()
+    page.set_viewport_size({"width": 320, "height": 640})
+    option = page.get_by_label("이 브라우저에서 집계 제외")
+    info = page.locator(".visit-info summary")
+    info.click()
+    option.check()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.reload()
+    info.click()
+    expect(option).to_be_checked()
+    assert len(beacons) == 1
+    option.uncheck()
+    page.goto(base + "about/")
+    assert len(beacons) == 2
+    page.set_viewport_size({"width": 390, "height": 640})
     page.goto(url + "?source=private#reading")
     page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
     assert not calls and not page.locator("script[src*='giscus.app']").count()
@@ -234,7 +264,7 @@ def check_comments(browser, temp):
     expect(widget).to_have_text("light")
     assert page.url == url + "#return"
     assert page.evaluate("JSON.parse(localStorage.getItem('giscus-session'))") == "fake-session"
-    assert len(calls) == 2
+    assert len(calls) == 2 and len(beacons) == 2
     block_client = True
     page.goto(callback)
     expect(status).to_contain_text("댓글을 불러오지 못했습니다")
@@ -247,7 +277,18 @@ def check_comments(browser, temp):
     page.goto(callback)
     expect(status).to_contain_text("로그인 정보를 저장하지 못했습니다")
     assert "giscus" not in page.url and "fake-session" not in page.url
+    page.goto(base)
+    assert len(beacons) == 2
     assert len(calls) == 3 and not errors, errors
+    for signal, value in (("globalPrivacyControl", "true"), ("doNotTrack", "'1'")):
+        private = browser.new_page()
+        private.add_init_script(f"Object.defineProperty(navigator, '{signal}', {{get: () => {value}}})")
+        private.route("**/*", intercept)
+        private.goto(base)
+        assert not private.locator("script[data-cf-beacon]").count() and len(beacons) == 2
+        private.close()
+    assert not errors, errors
+    print("통계 검사 통과 · 제외 설정, 추적 거부, 쿼리·로그인 보호, 외부 요청 실패")
     page.close()
     print("댓글 검사 통과 · 운영 빌드, 지연 로딩, 주소 정리, 로그인 복귀, 위젯 지연·실패")
 
@@ -373,6 +414,11 @@ if __name__ == "__main__":
             page = browser.new_page(color_scheme="light", permissions=["clipboard-read", "clipboard-write"])
             verify(page, f"http://127.0.0.1:{server.server_port}", root)
             with TemporaryDirectory() as temp:
-                check_comments(browser, Path(temp))
+                check_integrations(browser, Path(temp))
+            repo = Path(__file__).resolve().parents[1]
+            script = (repo / "scripts/analytics.gs").read_text()
+            tests = (repo / "tests/analytics.js").read_text()
+            browser.new_page().evaluate("() => {\n" + script + "\n" + tests + "\n}")
+            print("통계 시트 검사 통과 · 연도 경계, 중복 방지, 누락 복구, 조회 실패")
             browser.close()
         server.shutdown()
