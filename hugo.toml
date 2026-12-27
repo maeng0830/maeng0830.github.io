@@ -20,7 +20,7 @@ disableLanguages = ["en"]
   category = "category"
 
 [outputs]
-  home = ["HTML", "RSS"]
+  home = ["HTML", "RSS", "JSON"]
   section = ["HTML"]
   term = ["HTML"]
   taxonomy = ["HTML"]
@@ -40,7 +40,7 @@ disableLanguages = ["en"]
   webAnalyticsToken = "9ded62f51ae44a1b8bf026e4c86fc9b0"
   description = "뇌 채우기 운동 — 개발하면서 배운 기술과 프로젝트의 시행착오를 기록합니다."
   isoCode = "ko"
-  enableSearch = false
+  enableSearch = true
   enableCodeCopy = true
   enableStyledScrollbar = false
   disableImageZoom = true

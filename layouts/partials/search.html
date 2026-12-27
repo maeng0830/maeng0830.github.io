@@ -1,0 +1,21 @@
+{{ if or hugo.IsProduction site.Params.demo }}
+  <dialog class="post-search" aria-label="블로그 글 검색" data-index="{{ "index.json" | relLangURL }}">
+    <div class="search-bar">
+      {{ partial "icon.html" "search" }}
+      <input type="search" aria-label="검색어" placeholder="글, 태그, 시리즈 검색" maxlength="120"
+        autocomplete="off" spellcheck="false" autofocus>
+      <button type="button" class="search-close" aria-label="검색 닫기" title="닫기 (Esc)">
+        {{ partial "icon.html" "xmark" }}
+      </button>
+    </div>
+    <div class="search-info">
+      <span role="status"></span>
+      <button type="button" class="search-retry" hidden>다시 시도</button>
+      <a href="{{ "tags/" | relLangURL }}">태그 둘러보기</a>
+    </div>
+    <div class="search-scroll">
+      <ul class="search-results" aria-label="검색 결과"></ul>
+      <button type="button" class="search-more" hidden>더 보기</button>
+    </div>
+  </dialog>
+{{ end }}

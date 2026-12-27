@@ -265,6 +265,9 @@ with TemporaryDirectory() as temp:
     # 현재 공개 글도 실제로 빌드하고, 아래 고정된 개수·주소 검사는 별도 표본으로 실행합니다.
     public = build(project, "public", base=None)
     check_rendered(public, bundles)
+    catalog = json.loads((public / "index.json").read_text())
+    assert {post["url"] for post in catalog} == {f"/posts/{slug}/" for slug in bundles}
+    assert all(set(post) == {"url", "title", "tags", "series", "summary", "body"} for post in catalog)
     check_links(public)
     verification = 'name="google-site-verification"'
     assert (public / "index.html").read_text().count(verification) == 1
@@ -302,7 +305,14 @@ with TemporaryDirectory() as temp:
     sample = 'if a < b:\n    print("a & b")'
     numbered = "\n".join(f"```python {{linenos={mode}}}\n{sample}\n```\n" for mode in ("inline", "table"))
     first.write_text(source + "\n" + numbered)
+    draft = published / "draft.md"
+    draft.write_text(source.replace("첫 글", "비공개 원고").replace(first_id, second_id + "\ndraft = true"))
     normal = build(project, "normal")
+    draft.unlink()
+    indexed, = json.loads((normal / "index.json").read_text())
+    assert indexed["title"] == "첫 글" and indexed["url"] == "/posts/first/"
+    assert "본문" in indexed["body"] and indexed["tags"] == ["C"]
+
     check_links(normal)
     assert verification not in (normal / "index.html").read_text()
     assert json.loads((normal / "post-ids.json").read_text()) == {"/posts/first/": first_id.split('"')[1]}
@@ -331,6 +341,8 @@ with TemporaryDirectory() as temp:
     private = build(project, "private", environment="development", base="http://127.0.0.1:1313/preview/")
     assert verification not in (private / "index.html").read_text()
     assert not (private / "post-ids.json").exists()
+    assert json.loads((private / "index.json").read_text()) == []
+    assert 'class="post-search"' not in (private / "index.html").read_text()
     for path in private.rglob("*.html"):
         assert "/js/comments." not in path.read_text() and "giscus" not in path.read_text()
         assert "/js/visits." not in path.read_text() and "data-site=" not in path.read_text()
@@ -372,6 +384,13 @@ with TemporaryDirectory() as temp:
     assert not (demo / "post-ids.json").exists()
     assert not (demo / "posts/first").exists()
     posts = project / "examples/posts"
+    examples = json.loads((demo / "index.json").read_text())
+    assert {post["url"] for post in examples} == {f"/posts/{entry.name}/" for entry in posts.iterdir()}
+    bodies = {post["url"]: post["body"] for post in examples}
+    code = bodies["/posts/books-search/"]
+    assert 'return "".join(text.split())' in code and "-->" in code
+    assert "확대" not in code and "도식 원문" not in code
+    assert "파일은 볼륨에\n볼륨은" in bodies["/posts/docker-storage/"]
     assert sorted(rss_urls(demo)) == sorted(f"{BASE}posts/{entry.name}/" for entry in posts.iterdir())
     for file in demo.rglob("*"):
         if file.suffix in {".html", ".xml"}:

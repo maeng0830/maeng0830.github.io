@@ -334,3 +334,58 @@ html:has(#diagram-viewer[open]) { overflow: hidden; }
   .filters a { padding: 7px 8px; font-size: 13px; }
   .filters { gap: 4px; }
 }
+
+/* 검색은 공개 글 또는 예제 목록을 사용할 수 있을 때만 표시합니다. */
+body:not(:has(dialog.post-search)) :is(button#search-button, button#search-button-mobile) { display: none; }
+button#search-button, button#search-button-mobile, .search-close {
+  background: var(--tint);
+  color: var(--sub);
+  padding: 10px;
+  border: 0;
+  border-radius: 50%;
+  font-size: 18px;
+}
+button#search-button { border-radius: 12px; padding: 10px 12px; }
+kbd#search-shortcut-hint { color: var(--sub); }
+button#search-button:hover, button#search-button-mobile:hover, .search-close:hover { color: var(--accent); }
+html:has(dialog.post-search[open]) { overflow: hidden; }
+dialog.post-search {
+  width: min(650px, 94vw);
+  max-width: none;
+  max-height: 80dvh;
+  margin: min(10dvh, 96px) auto auto;
+  padding: 0;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 18px 60px #07051d40;
+}
+dialog.post-search[open] { display: flex; flex-direction: column; }
+dialog.post-search::backdrop { background: #09091bb3; }
+.search-bar, .search-info { display: flex; align-items: center; gap: 12px; padding: 14px 20px; }
+.search-bar { font-size: 19px; color: var(--accent); border-bottom: 1px solid var(--line); }
+.search-bar:focus-within { border-color: var(--accent); }
+.search-bar input {
+  flex: 1; min-width: 0; font-size: 17px; padding: 6px 0;
+  color: var(--ink); background: transparent; outline: none; border: 0; box-shadow: none;
+}
+.search-bar input::placeholder { color: var(--muted); }
+.search-info { flex-wrap: wrap; gap: 6px 12px; font-size: 14px; color: var(--sub); }
+.search-info a, .search-info button { color: var(--accent); font-weight: 600; }
+.search-info a { margin-left: auto; white-space: nowrap; }
+.search-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.search-more:not([hidden]) {
+  display: block; margin: 10px auto 16px; padding: 10px 22px; border-radius: 12px;
+  background: var(--tint); color: var(--accent); font-weight: 600;
+}
+.search-results a { display: block; padding: 16px 20px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.search-results a:is(:hover, :focus-visible) { background: var(--tint); outline-offset: -3px; }
+.search-results strong { display: block; font-size: 18px; line-height: 1.45; }
+.search-results small { display: inline-block; max-width: 100%; margin: 6px 10px 0 0; color: var(--sub); }
+.search-results p { margin-top: 6px; color: var(--sub); font-size: 15px; }
+.search-results mark { color: var(--accent); background: var(--accent-soft); border-radius: 3px; font-weight: 700; }
+@media (max-width: 767px) {
+  dialog.post-search { margin-top: 3dvh; max-height: 92dvh; }
+  .search-bar, .search-info, .search-results a { padding: 12px 15px; }
+}

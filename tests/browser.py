@@ -117,6 +117,130 @@ def check_toc(page, base):
     page.set_viewport_size({"width": 1280, "height": 850})
 
 
+def check_search(page, base):
+    requests = []
+
+    def record(request):
+        requests.append(request.url)
+
+    page.on('request', record)
+    page.set_viewport_size({"width": 1280, "height": 840})
+    page.goto(base + "/about/")
+    assert base + "/index.json" not in requests
+    page.route("**/index.json", lambda route: route.abort(), times=1)
+    page.locator("#search-button").click()
+    dialog = page.locator("dialog.post-search")
+    query = dialog.get_by_role("searchbox")
+    links = dialog.locator(".search-results a")
+    expect(query).to_be_focused()
+    dialog.get_by_role("button", name="다시 시도").click()
+    query.fill("바인드마운트")
+    expect(links).to_have_count(2)
+    expect(links.first).to_have_attribute("href", "/posts/docker-storage/")
+    expect(links.first.locator("strong mark")).to_have_text("바인드 마운트")
+    expect(links.last.locator("p mark")).to_have_text("바인드 마운트")
+    query.fill("docker 바인드마운트")
+    expect(links.last.locator("p mark")).to_have_text("바인드 마운트")
+    query.fill("Compose DOCKER")
+    expect(links.first).to_have_attribute("href", "/posts/books-compose/")
+    query.fill("작은책장만들기 pYtHoN")
+    expect(links).to_have_count(1)
+    expect(links.locator("small mark")).to_have_text(["Python", "작은 책장 만들기"])
+    query.fill("Python 작은 책장")
+    expect(links).to_have_attribute("href", "/posts/books-search/")
+    query.fill("두가지저장방식을")
+    expect(links.first.locator("p mark")).to_have_text("두 가지 저장 방식을")
+    for term in ('return ""', '-->'):
+        query.fill(term)
+        expect(links).to_have_attribute("href", "/posts/books-search/")
+        expect(links.locator("p")).to_contain_text(term)
+    for term in ("34", "확대", "도식 원문", "볼륨에볼륨은"):
+        query.fill(term)
+        expect(links).to_have_count(0)
+    query.fill("볼륨에 볼륨은")
+    expect(links.first).to_have_attribute("href", "/posts/docker-storage/")
+    query.fill("Python Docker")
+    expect(links).to_have_count(0)
+    query.fill("docker 비밀검색어")
+    expect(links).to_have_count(0)
+    expect(dialog.get_by_role("status")).to_contain_text("없습니다")
+    expect(dialog.get_by_text("태그 둘러보기")).to_have_attribute("href", "/tags/")
+    query.press("Enter")
+    assert page.url == base + "/about/"
+    query.fill("Docker 볼륨")
+    expect(links.first).to_have_attribute("href", "/posts/docker-storage/")
+    query.dispatch_event("keydown", {"isComposing": True, "key": "Enter", "bubbles": True})
+    expect(query).to_be_focused()
+    query.press("ArrowDown")
+    expect(links.first).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(query).to_be_focused()
+    query.press("Escape")
+    expect(page.locator("#search-button")).to_be_focused()
+    page.keyboard.press("Control+k")
+    expect(query).to_have_value("")
+    page.locator(".search-close").click()
+    assert requests.count(base + "/index.json") == 2
+    assert all(not urlsplit(url).query for url in requests), requests
+    assert not page.evaluate("location.search || location.hash")
+    page.remove_listener('request', record)
+
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.locator("#search-button-mobile").click()
+    query.fill("스토리지")
+    expect(links.first.locator("small mark")).to_have_text("스토리지")
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+    query.press("Enter")
+    page.wait_for_url(base + "/posts/docker-storage/")
+    page.set_viewport_size({"width": 1280, "height": 840})
+    print("검색 검사 통과 · 지연 로드, 재시도, 한글 공백, 코드 기호, 문단 구분, 키보드와 모바일")
+
+
+def check_search_pages(page, base):
+    posts = [
+        {"url": f"/posts/sample-{n}/", "title": f"예시 {n}", "tags": [], "series": [],
+         "summary": "글 소개", "body": "입력 " * 90}
+        for n in range(41)
+    ]
+    posts[0]["body"] += '\n' + '앞' * 70 + '기호 <span>😀</span>' + '😀' * 90
+    page.route("**/index.json", lambda route: route.fulfill(json=posts), times=1)
+    page.goto(base + "/about/")
+    page.locator("button#search-button").click()
+    dialog = page.locator("dialog.post-search")
+    query = dialog.get_by_role("searchbox")
+    more = dialog.get_by_role("button", name="더 보기")
+    links = dialog.locator(".search-results a")
+    query.fill("입력")
+    expect(links).to_have_count(20)
+    expect(dialog.get_by_role("status")).to_contain_text("41편 중 20편")
+    snippet = links.first.locator("p")
+    excerpt = snippet.text_content()
+    assert len(excerpt) <= 120 and excerpt.endswith("…")
+    assert snippet.locator("mark").count()
+    links.last.press("ArrowDown")
+    expect(more).to_be_focused()
+    more.press("Enter")
+    expect(links).to_have_count(40)
+    expect(links.nth(20)).to_be_focused()
+    more.click()
+    expect(links).to_have_count(41)
+    expect(more).to_be_hidden()
+    assert len(set(links.evaluate_all("links => links.map(link => link.href)"))) == 41
+    query.fill("기호")
+    expect(links).to_have_count(1)
+    excerpt = snippet.text_content()
+    assert len(excerpt) <= 120 and excerpt.startswith("…") and excerpt.endswith("…")
+    assert "<span>😀</span>" in excerpt and "\ufffd" not in excerpt
+    query.fill("예시")
+    expect(links).to_have_count(20)
+    expect(more).to_be_visible()
+    query.fill("")
+    expect(links).to_have_count(0)
+    expect(more).to_be_hidden()
+    query.press("Escape")
+    print("검색 결과 검사 통과 · 120자 발췌, 20편씩 추가, 키보드 초점과 목록 초기화")
+
+
 def check_feed(page, base):
     page.goto(base)
     page.evaluate("document.fonts.ready")
@@ -164,6 +288,8 @@ def check_integrations(browser, temp):
     content, output = temp / "content", temp / "public"
     shutil.copytree(repo / "content", content, ignore=shutil.ignore_patterns("posts"))
     shutil.copytree(repo / "examples/posts/docker-storage", content / "posts/docker-storage")
+    with (content / "posts/docker-storage/index.md").open("a") as post:
+        post.write("\n\n## Search Modal\n\n## Search Query\n\n## Search Button\n")
     base = "https://example.invalid/"
     url = base + "posts/docker-storage/"
     config = temp / "analytics.toml"
@@ -236,6 +362,13 @@ def check_integrations(browser, temp):
     page.set_viewport_size({"width": 390, "height": 640})
     page.goto(url + "?source=private#reading")
     page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    expect(page.locator(".anchor#search-modal")).to_have_count(1)
+    expect(page.locator(".copy-button").first).to_be_attached()
+    page.locator("button#search-button-mobile").click()
+    query = page.locator("dialog.post-search").get_by_role("searchbox")
+    query.fill("바인드마운트")
+    expect(page.locator(".search-results a")).to_have_count(1)
+    query.press("Escape")
     assert not calls and not page.locator("script[src*='giscus.app']").count()
     assert page.locator('meta[name="giscus:backlink"]').get_attribute("content") == url
     page.locator(".comments").scroll_into_view_if_needed()
@@ -398,6 +531,8 @@ def verify(page, base, root):
                 assert link.get_attribute("href") == expected[n]
             else:
                 assert link.count() == 0
+    check_search(page, base)
+    check_search_pages(page, base)
     check_toc(page, base)
     check_reading(page, base)
     check_feed(page, base)
