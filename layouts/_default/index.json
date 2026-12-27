@@ -1,0 +1,20 @@
+{{- $posts := slice -}}
+{{- if and site.Params.enableSearch (or hugo.IsProduction site.Params.demo) -}}
+  {{- range (where site.RegularPages "Section" "posts").ByDate.Reverse -}}
+    {{- if not .Draft -}}
+      {{- /* 도식 조작 문구를 빼고, plainify가 공백을 합쳐도 블록 사이의 줄바꿈은 보존합니다. */ -}}
+      {{- $body := .Content | replaceRE `(?s)<button\b[^>]*>.*?</button>|<summary>.*?</summary>` "" -}}
+      {{- $body = $body | replaceRE `</(h[1-6]|p|pre|li|td|th)>|<br\s*/?>` "&#10;" | plainify | htmlUnescape -}}
+      {{- $body = $body | replaceRE `\s*\n\s*` "\n" | strings.TrimSpace -}}
+      {{- $posts = $posts | append (dict
+        "url" .RelPermalink
+        "title" .Title
+        "tags" (.Params.tags | default slice)
+        "series" (.Params.series | default slice)
+        "summary" .RawSummary
+        "body" $body
+      ) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $posts | jsonify -}}
