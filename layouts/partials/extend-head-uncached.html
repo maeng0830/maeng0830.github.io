@@ -1,0 +1,27 @@
+{{ if and .IsPage (eq .Section "posts") hugo.IsProduction (not hugo.IsServer) (not site.Params.demo) (hasPrefix site.BaseURL "https://") }}
+  {{ .Store.Set "comments" true }}
+  <meta name="giscus:backlink" content="{{ .Permalink }}">
+  {{/* 외부 스크립트를 불러오지 못해도 로그인 값이 주소에 남지 않게 합니다. */}}
+  <script>
+    (() => {
+      const url = new URL(location.href);
+      if (!url.searchParams.has('giscus')) return;
+      const session = url.searchParams.get('giscus');
+      url.searchParams.delete('giscus');
+      try {
+        history.replaceState(history.state, '', url);
+      } catch {
+        location.replace(url);
+        return;
+      }
+      if (!session || location.origin !== new URL(document.querySelector('meta[name="giscus:backlink"]').content).origin) return;
+      try {
+        // Giscus client.js가 읽는 키와 JSON 형식을 그대로 사용합니다.
+        localStorage.setItem('giscus-session', JSON.stringify(session));
+        document.documentElement.dataset.commentLogin = 'ready';
+      } catch {
+        document.documentElement.dataset.commentLogin = 'failed';
+      }
+    })();
+  </script>
+{{ end }}

@@ -112,8 +112,8 @@ def check_rendered(output, bundles):
         require(all((page.parent / "images" / name).is_file() for name in names), "원본 이미지 누락")
 
 
-def build(project, output, *, demo=False, error=None, base=BASE):
-    cmd = [HUGO, "--destination", output]
+def build(project, output, *, demo=False, error=None, base=BASE, environment="production"):
+    cmd = [HUGO, "--destination", output, "--environment", environment]
     if base:
         cmd.extend(["--baseURL", base])
     if demo:
@@ -298,6 +298,25 @@ with TemporaryDirectory() as temp:
     page = normal / "posts/first/index.html"
     assert Page(page).sources == [sample, sample]
 
+    # 주소와 제목이 바뀌어도 댓글은 post_id로 연결하고 같은 제목의 다른 글은 구분합니다.
+    assert 'data-post="post-00000000000000000000000000000001"' in page.read_text()
+    assert "/js/comments." in page.read_text()
+    assert f'name="giscus:backlink" content="{BASE}posts/first/"' in page.read_text()
+    for path in ("index.html", "posts/index.html", "about/index.html", "index.xml"):
+        assert "/js/comments." not in (normal / path).read_text()
+        assert "giscus:backlink" not in (normal / path).read_text()
+    first.write_text(source.replace("첫 글", "같은 제목").replace("+++", '+++\nslug = "renamed"', 1))
+    second.write_text(source.replace("첫 글", "같은 제목").replace(first_id, second_id))
+    moved = build(project, "moved", base="https://another.invalid/")
+    for slug, field in (("renamed", first_id), ("second", second_id)):
+        text = (moved / "posts" / slug / "index.html").read_text()
+        assert "data-post=" + field.split(" = ")[1] in text
+        assert f'name="giscus:backlink" content="https://another.invalid/posts/{slug}/"' in text
+    private = build(project, "private", environment="development", base="http://127.0.0.1:1313/preview/")
+    for path in private.rglob("*.html"):
+        assert "/js/comments." not in path.read_text() and "giscus" not in path.read_text()
+    second.unlink()
+
     first.write_text(
         source.replace("+++\n", '+++\ncover = "missing-cover.svg"\n', 1)
         + "\n[글](/posts/lost/) [제목](/posts/first/#lost) ![그림](lost.svg)\n"
@@ -336,6 +355,7 @@ with TemporaryDirectory() as temp:
     for file in demo.rglob("*"):
         if file.suffix in {".html", ".xml"}:
             assert "maeng0830.github.io" not in file.read_text(), file
+            assert "/js/comments." not in file.read_text() and "giscus" not in file.read_text()
 
     for entry in posts.iterdir():
         assert not (normal / "posts" / entry.name).exists()
